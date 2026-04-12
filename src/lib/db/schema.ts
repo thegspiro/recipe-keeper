@@ -1,9 +1,10 @@
-import { sqliteTable, text, integer, real } from "drizzle-orm/sqlite-core";
+import { sqliteTable, text, integer } from "drizzle-orm/sqlite-core";
 
 export const recipes = sqliteTable("recipes", {
   id: text("id").primaryKey(),
   title: text("title").notNull(),
   description: text("description"),
+  notes: text("notes"),
   ingredients: text("ingredients").notNull(), // JSON array of { amount, unit, name, group? }
   instructions: text("instructions").notNull(), // JSON array of { step, text }
   imageUrl: text("image_url"),
@@ -13,6 +14,7 @@ export const recipes = sqliteTable("recipes", {
   cookTime: integer("cook_time"), // minutes
   totalTime: integer("total_time"), // minutes
   servings: integer("servings").default(4),
+  isFavorite: integer("is_favorite").default(0), // 0 or 1
   shareId: text("share_id"), // unique ID for public sharing
   createdAt: text("created_at").notNull().default("(datetime('now'))"),
   updatedAt: text("updated_at").notNull().default("(datetime('now'))"),

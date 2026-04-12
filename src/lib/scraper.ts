@@ -1,6 +1,9 @@
 import * as cheerio from "cheerio";
 import type { Ingredient, InstructionStep } from "./db/schema";
 
+const MAX_RESPONSE_SIZE = 5 * 1024 * 1024; // 5MB
+const FETCH_TIMEOUT_MS = 15000;
+
 interface ScrapedRecipe {
   title: string;
   description?: string;
@@ -25,13 +28,12 @@ function parseISODuration(duration: string): number | undefined {
 
 function parseIngredientString(text: string): Ingredient {
   const cleaned = text.trim();
-  // Try to split into amount+unit and name
-  // Common pattern: "1 1/2 cups flour" or "2 tablespoons olive oil"
+  // Handle ranges like "1-2 cups" and parenthetical notes like "1 can (15 oz)"
   const match = cleaned.match(
-    /^([\d\s\/½¼¾⅓⅔⅛⅜⅝⅞.,-]+)\s*(cups?|cup|tablespoons?|tbsp|teaspoons?|tsp|ounces?|oz|pounds?|lbs?|grams?|g|kilograms?|kg|ml|milliliters?|liters?|l|pinch(?:es)?|dash(?:es)?|cloves?|cans?|packages?|pkg|bunch(?:es)?|stalks?|heads?|pieces?|slices?|whole|large|medium|small|inches?|inch)?\s*(.*)/i
+    /^([\d\s\/½¼¾⅓⅔⅛⅜⅝⅞.,-]+(?:-[\d\s\/½¼¾⅓⅔⅛⅜⅝⅞.,]+)?)\s*(cups?|tablespoons?|tbsp|teaspoons?|tsp|ounces?|oz|pounds?|lbs?|grams?|g|kilograms?|kg|ml|milliliters?|liters?|l|pinch(?:es)?|dash(?:es)?|cloves?|cans?|packages?|pkg|bunch(?:es)?|stalks?|heads?|pieces?|slices?|whole|large|medium|small|inches?|inch|quarts?|qt|pints?|pt|gallons?|gal|sticks?|sprigs?|handfuls?|drops?)?\s*(.*)/i
   );
 
-  if (match) {
+  if (match && match[1].trim()) {
     return {
       amount: match[1].trim(),
       unit: (match[2] || "").trim(),
@@ -133,25 +135,67 @@ function parseServings(value: unknown): number | undefined {
 }
 
 export async function scrapeRecipe(url: string): Promise<ScrapedRecipe> {
+  // Validate URL
+  const parsed = new URL(url);
+  if (!["http:", "https:"].includes(parsed.protocol)) {
+    throw new Error("Only HTTP and HTTPS URLs are supported");
+  }
+
   const response = await fetch(url, {
     headers: {
       "User-Agent":
         "Mozilla/5.0 (compatible; RecipeKeeper/1.0; +recipe-collector)",
       Accept: "text/html,application/xhtml+xml",
     },
+    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
   });
 
   if (!response.ok) {
     throw new Error(`Failed to fetch URL: ${response.status} ${response.statusText}`);
   }
 
-  const html = await response.text();
-  const $ = cheerio.load(html);
+  // Check content type
+  const contentType = response.headers.get("content-type") || "";
+  if (!contentType.includes("text/html") && !contentType.includes("application/xhtml")) {
+    throw new Error("URL does not point to an HTML page");
+  }
 
+  // Check content length if available
+  const contentLength = response.headers.get("content-length");
+  if (contentLength && parseInt(contentLength) > MAX_RESPONSE_SIZE) {
+    throw new Error("Response too large");
+  }
+
+  // Read with size limit
+  const reader = response.body?.getReader();
+  if (!reader) throw new Error("Failed to read response");
+
+  const chunks: Uint8Array[] = [];
+  let totalSize = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    totalSize += value.length;
+    if (totalSize > MAX_RESPONSE_SIZE) {
+      reader.cancel();
+      throw new Error("Response too large (exceeded 5MB)");
+    }
+    chunks.push(value);
+  }
+
+  const html = new TextDecoder().decode(
+    chunks.reduce((acc, chunk) => {
+      const merged = new Uint8Array(acc.length + chunk.length);
+      merged.set(acc);
+      merged.set(chunk, acc.length);
+      return merged;
+    }, new Uint8Array())
+  );
+
+  const $ = cheerio.load(html);
   const jsonLd = extractJsonLd($);
 
   if (jsonLd) {
-    // Parse from structured data
     const ingredients: Ingredient[] = [];
     if (Array.isArray(jsonLd.recipeIngredient)) {
       for (const ing of jsonLd.recipeIngredient) {
@@ -169,8 +213,8 @@ export async function scrapeRecipe(url: string): Promise<ScrapedRecipe> {
     })();
 
     return {
-      title: String(jsonLd.name || $("title").text() || "Untitled Recipe"),
-      description: jsonLd.description ? String(jsonLd.description) : undefined,
+      title: String(jsonLd.name || $("title").text() || "Untitled Recipe").slice(0, 200),
+      description: jsonLd.description ? String(jsonLd.description).slice(0, 5000) : undefined,
       ingredients,
       instructions: parseInstructions(jsonLd.recipeInstructions),
       imageUrl,
@@ -183,8 +227,8 @@ export async function scrapeRecipe(url: string): Promise<ScrapedRecipe> {
   }
 
   // Fallback: try to extract from HTML structure
-  const title = $("h1").first().text().trim() || $("title").text().trim() || "Untitled Recipe";
-  const description = $('meta[name="description"]').attr("content") || undefined;
+  const title = ($("h1").first().text().trim() || $("title").text().trim() || "Untitled Recipe").slice(0, 200);
+  const description = $('meta[name="description"]').attr("content")?.slice(0, 5000) || undefined;
   const imageUrl =
     $('meta[property="og:image"]').attr("content") ||
     $("article img").first().attr("src") ||
@@ -192,18 +236,18 @@ export async function scrapeRecipe(url: string): Promise<ScrapedRecipe> {
 
   // Try to find ingredient lists
   const ingredients: Ingredient[] = [];
-  $('[class*="ingredient"], [itemprop="recipeIngredient"]').each((_, el) => {
+  $('[itemprop="recipeIngredient"], [class*="ingredient"] li').each((_, el) => {
     const text = $(el).text().trim();
-    if (text) ingredients.push(parseIngredientString(text));
+    if (text && text.length < 500) ingredients.push(parseIngredientString(text));
   });
 
   // Try to find instruction lists
   const instructions: InstructionStep[] = [];
   let stepNum = 1;
-  $('[class*="instruction"] li, [class*="direction"] li, [class*="step"] p, [itemprop="recipeInstructions"] li').each(
+  $('[itemprop="recipeInstructions"] li, [class*="instruction"] li, [class*="direction"] li, [class*="step"] p').each(
     (_, el) => {
       const text = $(el).text().trim();
-      if (text) instructions.push({ step: stepNum++, text });
+      if (text && text.length < 5000) instructions.push({ step: stepNum++, text });
     }
   );
 

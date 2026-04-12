@@ -2,11 +2,13 @@
 
 import { useEffect, useState, use } from "react";
 import { useRouter } from "next/navigation";
+import { ErrorMessage } from "@/components/ErrorBoundary";
 
 interface Ingredient {
   amount: string;
   unit: string;
   name: string;
+  group?: string;
 }
 
 interface InstructionStep {
@@ -24,12 +26,14 @@ export default function EditRecipePage({ params }: { params: Promise<{ id: strin
   const { id } = use(params);
   const router = useRouter();
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [categories, setCategories] = useState<Category[]>([]);
   const [selectedCategoryIds, setSelectedCategoryIds] = useState<string[]>([]);
 
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
+  const [notes, setNotes] = useState("");
   const [imageUrl, setImageUrl] = useState("");
   const [sourceUrl, setSourceUrl] = useState("");
   const [prepTime, setPrepTime] = useState("");
@@ -39,31 +43,35 @@ export default function EditRecipePage({ params }: { params: Promise<{ id: strin
   const [ingredients, setIngredients] = useState<Ingredient[]>([]);
   const [instructions, setInstructions] = useState<InstructionStep[]>([]);
 
-  useEffect(() => {
+  const fetchData = () => {
+    setLoading(true);
+    setError(null);
     Promise.all([
-      fetch(`/api/recipes/${id}`).then((r) => r.json()),
+      fetch(`/api/recipes/${id}`).then((r) => { if (!r.ok) throw new Error("Recipe not found"); return r.json(); }),
       fetch("/api/categories").then((r) => r.json()),
     ]).then(([recipe, cats]) => {
       setTitle(recipe.title || "");
       setDescription(recipe.description || "");
+      setNotes(recipe.notes || "");
       setImageUrl(recipe.imageUrl || "");
       setSourceUrl(recipe.sourceUrl || "");
       setPrepTime(recipe.prepTime?.toString() || "");
       setCookTime(recipe.cookTime?.toString() || "");
       setTotalTime(recipe.totalTime?.toString() || "");
       setServings(recipe.servings?.toString() || "4");
-      setIngredients(recipe.ingredients?.length > 0 ? recipe.ingredients : [{ amount: "", unit: "", name: "" }]);
+      setIngredients(recipe.ingredients?.length > 0 ? recipe.ingredients : [{ amount: "", unit: "", name: "", group: "" }]);
       setInstructions(recipe.instructions?.length > 0 ? recipe.instructions : [{ step: 1, text: "" }]);
       setCategories(cats);
       setSelectedCategoryIds(recipe.categories?.map((c: Category) => c.id) || []);
       setLoading(false);
-    });
-  }, [id]);
+    }).catch((err) => { setError(err.message); setLoading(false); });
+  };
+
+  useEffect(() => { fetchData(); }, [id]);
 
   const handleSave = async () => {
     if (!title.trim()) return;
     setSaving(true);
-
     const filteredIngredients = ingredients.filter((i) => i.name.trim());
     const filteredInstructions = instructions
       .filter((i) => i.text.trim())
@@ -73,10 +81,7 @@ export default function EditRecipePage({ params }: { params: Promise<{ id: strin
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        title,
-        description,
-        imageUrl,
-        sourceUrl,
+        title, description, notes, imageUrl, sourceUrl,
         prepTime: prepTime ? parseInt(prepTime) : null,
         cookTime: cookTime ? parseInt(cookTime) : null,
         totalTime: totalTime ? parseInt(totalTime) : null,
@@ -86,11 +91,10 @@ export default function EditRecipePage({ params }: { params: Promise<{ id: strin
         categoryIds: selectedCategoryIds,
       }),
     });
-
     router.push(`/recipes/${id}`);
   };
 
-  const addIngredient = () => setIngredients([...ingredients, { amount: "", unit: "", name: "" }]);
+  const addIngredient = () => setIngredients([...ingredients, { amount: "", unit: "", name: "", group: "" }]);
   const removeIngredient = (idx: number) => setIngredients(ingredients.filter((_, i) => i !== idx));
   const updateIngredient = (idx: number, field: keyof Ingredient, value: string) => {
     const updated = [...ingredients];
@@ -98,8 +102,7 @@ export default function EditRecipePage({ params }: { params: Promise<{ id: strin
     setIngredients(updated);
   };
 
-  const addInstruction = () =>
-    setInstructions([...instructions, { step: instructions.length + 1, text: "" }]);
+  const addInstruction = () => setInstructions([...instructions, { step: instructions.length + 1, text: "" }]);
   const removeInstruction = (idx: number) =>
     setInstructions(instructions.filter((_, i) => i !== idx).map((inst, i) => ({ ...inst, step: i + 1 })));
   const updateInstruction = (idx: number, text: string) => {
@@ -109,78 +112,57 @@ export default function EditRecipePage({ params }: { params: Promise<{ id: strin
   };
 
   const toggleCategory = (catId: string) => {
-    setSelectedCategoryIds((prev) =>
-      prev.includes(catId) ? prev.filter((c) => c !== catId) : [...prev, catId]
-    );
+    setSelectedCategoryIds((prev) => prev.includes(catId) ? prev.filter((c) => c !== catId) : [...prev, catId]);
   };
 
-  if (loading) {
-    return <div className="animate-pulse bg-white rounded-xl h-96 border border-gray-200" />;
-  }
+  if (loading) return <div className="animate-pulse bg-white rounded-xl h-96 border border-gray-200" />;
+  if (error) return <ErrorMessage message={error} retry={fetchData} />;
 
   return (
     <div>
       <h1 className="text-2xl font-bold text-gray-900 mb-6">Edit Recipe</h1>
-
       <div className="space-y-6 max-w-2xl">
-        {/* Basic info */}
         <div className="bg-white rounded-xl border border-gray-200 p-6">
           <h2 className="font-semibold text-gray-900 mb-4">Basic Info</h2>
           <div className="space-y-4">
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">Title *</label>
-              <input type="text" value={title} onChange={(e) => setTitle(e.target.value)} className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+              <input type="text" value={title} onChange={(e) => setTitle(e.target.value)} className="w-full px-3 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500" />
             </div>
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">Description</label>
-              <textarea value={description} onChange={(e) => setDescription(e.target.value)} rows={2} className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+              <textarea value={description} onChange={(e) => setDescription(e.target.value)} rows={2} className="w-full px-3 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Notes</label>
+              <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} placeholder="Personal cooking notes, modifications..."
+                className="w-full px-3 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500" />
             </div>
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">Image URL</label>
-              <input type="url" value={imageUrl} onChange={(e) => setImageUrl(e.target.value)} className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+              <input type="url" value={imageUrl} onChange={(e) => setImageUrl(e.target.value)} className="w-full px-3 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500" />
             </div>
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">Source URL</label>
-              <input type="url" value={sourceUrl} onChange={(e) => setSourceUrl(e.target.value)} className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+              <input type="url" value={sourceUrl} onChange={(e) => setSourceUrl(e.target.value)} className="w-full px-3 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500" />
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Prep (min)</label>
-                <input type="number" value={prepTime} onChange={(e) => setPrepTime(e.target.value)} className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500" />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Cook (min)</label>
-                <input type="number" value={cookTime} onChange={(e) => setCookTime(e.target.value)} className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500" />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Total (min)</label>
-                <input type="number" value={totalTime} onChange={(e) => setTotalTime(e.target.value)} className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500" />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Servings</label>
-                <input type="number" value={servings} onChange={(e) => setServings(e.target.value)} className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500" />
-              </div>
+              <div><label className="block text-sm font-medium text-gray-700 mb-1">Prep (min)</label><input type="number" value={prepTime} onChange={(e) => setPrepTime(e.target.value)} className="w-full px-3 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500" /></div>
+              <div><label className="block text-sm font-medium text-gray-700 mb-1">Cook (min)</label><input type="number" value={cookTime} onChange={(e) => setCookTime(e.target.value)} className="w-full px-3 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500" /></div>
+              <div><label className="block text-sm font-medium text-gray-700 mb-1">Total (min)</label><input type="number" value={totalTime} onChange={(e) => setTotalTime(e.target.value)} className="w-full px-3 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500" /></div>
+              <div><label className="block text-sm font-medium text-gray-700 mb-1">Servings</label><input type="number" value={servings} onChange={(e) => setServings(e.target.value)} className="w-full px-3 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500" /></div>
             </div>
           </div>
         </div>
 
-        {/* Categories */}
         {categories.length > 0 && (
           <div className="bg-white rounded-xl border border-gray-200 p-6">
             <h2 className="font-semibold text-gray-900 mb-4">Categories</h2>
             <div className="flex flex-wrap gap-2">
               {categories.map((cat) => (
-                <button
-                  key={cat.id}
-                  type="button"
-                  onClick={() => toggleCategory(cat.id)}
-                  className="px-3 py-1 rounded-full text-sm font-medium transition-colors"
-                  style={
-                    selectedCategoryIds.includes(cat.id)
-                      ? { backgroundColor: cat.color, color: "white" }
-                      : { backgroundColor: cat.color + "20", color: cat.color }
-                  }
-                >
+                <button key={cat.id} type="button" onClick={() => toggleCategory(cat.id)}
+                  className="px-3 py-1.5 rounded-full text-sm font-medium transition-colors"
+                  style={selectedCategoryIds.includes(cat.id) ? { backgroundColor: cat.color, color: "white" } : { backgroundColor: cat.color + "20", color: cat.color }}>
                   {cat.name}
                 </button>
               ))}
@@ -188,25 +170,26 @@ export default function EditRecipePage({ params }: { params: Promise<{ id: strin
           </div>
         )}
 
-        {/* Ingredients */}
         <div className="bg-white rounded-xl border border-gray-200 p-6">
           <h2 className="font-semibold text-gray-900 mb-4">Ingredients</h2>
-          <div className="space-y-2">
+          <div className="space-y-3">
             {ingredients.map((ing, idx) => (
-              <div key={idx} className="flex gap-2 items-start">
-                <input type="text" placeholder="Amt" value={ing.amount} onChange={(e) => updateIngredient(idx, "amount", e.target.value)} className="w-16 px-2 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
-                <input type="text" placeholder="Unit" value={ing.unit} onChange={(e) => updateIngredient(idx, "unit", e.target.value)} className="w-20 px-2 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
-                <input type="text" placeholder="Ingredient name" value={ing.name} onChange={(e) => updateIngredient(idx, "name", e.target.value)} className="flex-1 px-2 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
-                {ingredients.length > 1 && (
-                  <button type="button" onClick={() => removeIngredient(idx)} className="text-gray-400 hover:text-red-500 p-2">&times;</button>
-                )}
+              <div key={idx} className="border border-gray-100 rounded-lg p-3 bg-gray-50">
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <div className="flex gap-2">
+                    <input type="text" placeholder="Amt" value={ing.amount} onChange={(e) => updateIngredient(idx, "amount", e.target.value)} className="w-20 px-2 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+                    <input type="text" placeholder="Unit" value={ing.unit} onChange={(e) => updateIngredient(idx, "unit", e.target.value)} className="w-20 px-2 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+                  </div>
+                  <input type="text" placeholder="Ingredient name" value={ing.name} onChange={(e) => updateIngredient(idx, "name", e.target.value)} className="flex-1 px-2 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+                  {ingredients.length > 1 && <button type="button" onClick={() => removeIngredient(idx)} className="text-gray-400 hover:text-red-500 px-2 self-center">&times;</button>}
+                </div>
+                <input type="text" placeholder="Group (optional, e.g. 'For the sauce')" value={ing.group || ""} onChange={(e) => updateIngredient(idx, "group", e.target.value)} className="w-full mt-2 px-2 py-1.5 border border-gray-200 rounded-lg text-xs text-gray-500 focus:outline-none focus:ring-2 focus:ring-emerald-500" />
               </div>
             ))}
           </div>
           <button type="button" onClick={addIngredient} className="mt-3 text-sm text-emerald-600 hover:text-emerald-700 font-medium">+ Add Ingredient</button>
         </div>
 
-        {/* Instructions */}
         <div className="bg-white rounded-xl border border-gray-200 p-6">
           <h2 className="font-semibold text-gray-900 mb-4">Instructions</h2>
           <div className="space-y-3">
@@ -214,19 +197,17 @@ export default function EditRecipePage({ params }: { params: Promise<{ id: strin
               <div key={idx} className="flex gap-3 items-start">
                 <span className="flex-shrink-0 w-7 h-7 bg-emerald-100 text-emerald-700 rounded-full flex items-center justify-center text-sm font-medium mt-1">{idx + 1}</span>
                 <textarea value={inst.text} onChange={(e) => updateInstruction(idx, e.target.value)} rows={2} placeholder={`Step ${idx + 1}`} className="flex-1 px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
-                {instructions.length > 1 && (
-                  <button type="button" onClick={() => removeInstruction(idx)} className="text-gray-400 hover:text-red-500 p-2">&times;</button>
-                )}
+                {instructions.length > 1 && <button type="button" onClick={() => removeInstruction(idx)} className="text-gray-400 hover:text-red-500 p-2">&times;</button>}
               </div>
             ))}
           </div>
           <button type="button" onClick={addInstruction} className="mt-3 text-sm text-emerald-600 hover:text-emerald-700 font-medium">+ Add Step</button>
         </div>
 
-        {/* Actions */}
-        <div className="flex gap-3">
+        <div className="flex gap-3 pb-8">
           <button onClick={() => router.back()} className="px-4 py-2 text-gray-600 hover:text-gray-800">Cancel</button>
-          <button onClick={handleSave} disabled={!title.trim() || saving} className="flex-1 bg-emerald-600 text-white py-2 px-4 rounded-lg font-medium hover:bg-emerald-700 transition-colors disabled:opacity-50">
+          <button onClick={handleSave} disabled={!title.trim() || saving}
+            className="flex-1 bg-emerald-600 text-white py-3 px-4 rounded-lg font-medium hover:bg-emerald-700 disabled:opacity-50">
             {saving ? "Saving..." : "Save Changes"}
           </button>
         </div>

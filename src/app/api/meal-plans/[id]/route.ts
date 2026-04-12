@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { mealPlans, mealPlanRecipes, recipes } from "@/lib/db/schema";
 import { eq } from "drizzle-orm";
 import { v4 as uuid } from "uuid";
+import { addRecipeToMealPlanSchema, updateMealPlanSchema } from "@/lib/validation";
 
 export async function GET(
   request: NextRequest,
@@ -53,26 +54,36 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id } = await params;
-  const body = await request.json();
-  const entryId = uuid();
+  let body;
+  try {
+    body = addRecipeToMealPlanSchema.parse(await request.json());
+  } catch {
+    return NextResponse.json({ error: "Invalid data" }, { status: 400 });
+  }
 
+  const entryId = uuid();
   await db.insert(mealPlanRecipes).values({
     id: entryId,
     mealPlanId: id,
     recipeId: body.recipeId,
-    servingsOverride: body.servingsOverride || null,
+    servingsOverride: body.servingsOverride ?? null,
   });
 
   return NextResponse.json({ id: entryId }, { status: 201 });
 }
 
-// Update meal plan (name, or remove a recipe)
+// Update meal plan (name, or remove/update a recipe entry)
 export async function PUT(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id } = await params;
-  const body = await request.json();
+  let body;
+  try {
+    body = updateMealPlanSchema.parse(await request.json());
+  } catch {
+    return NextResponse.json({ error: "Invalid data" }, { status: 400 });
+  }
 
   if (body.name) {
     await db.update(mealPlans).set({ name: body.name }).where(eq(mealPlans.id, id));

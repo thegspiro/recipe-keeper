@@ -1,0 +1,39 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>RecipeKeeper</Name>
+  <Repository>ghcr.io/thegspiro/recipe-keeper:latest</Repository>
+  <Registry>https://github.com/thegspiro/recipe-keeper/pkgs/container/recipe-keeper</Registry>
+  <Branch>
+    <Tag>latest</Tag>
+    <TagDescription>Latest stable release</TagDescription>
+  </Branch>
+  <Network>bridge</Network>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/thegspiro/recipe-keeper/issues</Support>
+  <Project>https://github.com/thegspiro/recipe-keeper</Project>
+  <Overview>
+    RecipeKeeper is a self-hosted personal recipe collection app. Import recipes from URLs, enter them manually, organize with categories, scale servings, generate grocery lists, create meal plans, and share recipes with friends. Clean mobile-friendly UI designed for use at the grocery store and while cooking.
+
+    Features:
+    - Import recipes from any website (JSON-LD structured data scraping)
+    - Manual recipe entry with ingredient grouping
+    - Categories with color-coded tags
+    - Serving size scaling with smart fraction display
+    - Per-recipe and meal plan grocery lists with persistent checkmarks
+    - Cooking timers with browser notifications
+    - Recipe sharing via public links (no login required)
+    - Favorites, personal notes, and recipe duplication
+    - Print-friendly recipe and grocery list views
+    - Simple password authentication
+    - SQLite database (zero external dependencies)
+  </Overview>
+  <Category>Productivity: Tools:</Category>
+  <WebUI>http://[IP]:[PORT:7080]</WebUI>
+  <TemplateURL>https://raw.githubusercontent.com/thegspiro/recipe-keeper/main/unraid-template.xml</TemplateURL>
+  <Icon>https://raw.githubusercontent.com/thegspiro/recipe-keeper/main/public/icon.png</Icon>
+  <ExtraParams/>
+  <Description>Self-hosted personal recipe collection app with URL import, grocery lists, meal planning, and recipe sharing.</Description>
+  <Config Name="Web UI Port" Target="3000" Default="7080" Mode="tcp" Description="Port for the web interface" Type="Port" Display="always" Required="true" Mask="false">7080</Config>
+  <Config Name="App Password" Target="APP_PASSWORD" Default="changeme" Description="Password to access the app. Change this!" Type="Variable" Display="always" Required="true" Mask="true">changeme</Config>
+  <Config Name="Data Directory" Target="/app/data" Default="/mnt/user/appdata/recipe-keeper" Mode="rw" Description="Where the SQLite database is stored" Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/recipe-keeper</Config>
+</Container>

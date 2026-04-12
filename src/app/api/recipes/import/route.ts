@@ -1,15 +1,17 @@
 import { NextRequest, NextResponse } from "next/server";
 import { scrapeRecipe } from "@/lib/scraper";
+import { importUrlSchema } from "@/lib/validation";
 
 export async function POST(request: NextRequest) {
-  const { url } = await request.json();
-
-  if (!url) {
-    return NextResponse.json({ error: "URL is required" }, { status: 400 });
+  let body;
+  try {
+    body = importUrlSchema.parse(await request.json());
+  } catch {
+    return NextResponse.json({ error: "A valid URL is required" }, { status: 400 });
   }
 
   try {
-    const recipe = await scrapeRecipe(url);
+    const recipe = await scrapeRecipe(body.url);
     return NextResponse.json(recipe);
   } catch (error) {
     const message = error instanceof Error ? error.message : "Failed to import recipe";

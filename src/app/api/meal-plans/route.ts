@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { mealPlans, mealPlanRecipes, recipes } from "@/lib/db/schema";
 import { eq, desc } from "drizzle-orm";
 import { v4 as uuid } from "uuid";
+import { createMealPlanSchema } from "@/lib/validation";
 
 export async function GET() {
   const plans = await db.select().from(mealPlans).orderBy(desc(mealPlans.createdAt));
@@ -37,13 +38,14 @@ export async function GET() {
 }
 
 export async function POST(request: NextRequest) {
-  const body = await request.json();
+  let body;
+  try {
+    body = createMealPlanSchema.parse(await request.json());
+  } catch {
+    return NextResponse.json({ error: "Invalid meal plan data" }, { status: 400 });
+  }
+
   const id = uuid();
-
-  await db.insert(mealPlans).values({
-    id,
-    name: body.name,
-  });
-
+  await db.insert(mealPlans).values({ id, name: body.name });
   return NextResponse.json({ id, name: body.name }, { status: 201 });
 }

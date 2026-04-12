@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { recipes, recipeCategories, categories } from "@/lib/db/schema";
 import { eq } from "drizzle-orm";
-import { v4 as uuid } from "uuid";
 
 export async function GET(
   request: NextRequest,
@@ -41,24 +40,26 @@ export async function PUT(
   const { id } = await params;
   const body = await request.json();
 
-  await db
-    .update(recipes)
-    .set({
-      title: body.title,
-      description: body.description || null,
-      ingredients: JSON.stringify(body.ingredients || []),
-      instructions: JSON.stringify(body.instructions || []),
-      imageUrl: body.imageUrl || null,
-      sourceUrl: body.sourceUrl || null,
-      prepTime: body.prepTime || null,
-      cookTime: body.cookTime || null,
-      totalTime: body.totalTime || null,
-      servings: body.servings || 4,
-      updatedAt: new Date().toISOString(),
-    })
-    .where(eq(recipes.id, id));
+  const updateData: Record<string, unknown> = {
+    updatedAt: new Date().toISOString(),
+  };
 
-  // Update categories
+  if (body.title !== undefined) updateData.title = body.title;
+  if (body.description !== undefined) updateData.description = body.description || null;
+  if (body.notes !== undefined) updateData.notes = body.notes || null;
+  if (body.ingredients !== undefined) updateData.ingredients = JSON.stringify(body.ingredients);
+  if (body.instructions !== undefined) updateData.instructions = JSON.stringify(body.instructions);
+  if (body.imageUrl !== undefined) updateData.imageUrl = body.imageUrl || null;
+  if (body.sourceUrl !== undefined) updateData.sourceUrl = body.sourceUrl || null;
+  if (body.prepTime !== undefined) updateData.prepTime = body.prepTime || null;
+  if (body.cookTime !== undefined) updateData.cookTime = body.cookTime || null;
+  if (body.totalTime !== undefined) updateData.totalTime = body.totalTime || null;
+  if (body.servings !== undefined) updateData.servings = body.servings || 4;
+  if (body.isFavorite !== undefined) updateData.isFavorite = body.isFavorite;
+
+  await db.update(recipes).set(updateData).where(eq(recipes.id, id));
+
+  // Update categories if provided
   if (body.categoryIds && Array.isArray(body.categoryIds)) {
     await db.delete(recipeCategories).where(eq(recipeCategories.recipeId, id));
     for (const catId of body.categoryIds) {

@@ -4,7 +4,7 @@ services:
     container_name: recipe-keeper
     restart: unless-stopped
     ports:
-      - "3000:3000"
+      - "7080:3000"
     volumes:
       - recipe-data:/app/data
     environment:

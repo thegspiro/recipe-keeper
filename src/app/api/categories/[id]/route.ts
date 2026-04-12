@@ -2,22 +2,25 @@ import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { categories } from "@/lib/db/schema";
 import { eq } from "drizzle-orm";
+import { updateCategorySchema } from "@/lib/validation";
 
 export async function PUT(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id } = await params;
-  const body = await request.json();
+  let body;
+  try {
+    body = updateCategorySchema.parse(await request.json());
+  } catch {
+    return NextResponse.json({ error: "Invalid category data" }, { status: 400 });
+  }
 
-  await db
-    .update(categories)
-    .set({
-      name: body.name,
-      color: body.color,
-    })
-    .where(eq(categories.id, id));
+  const updateData: Record<string, string> = {};
+  if (body.name) updateData.name = body.name;
+  if (body.color) updateData.color = body.color;
 
+  await db.update(categories).set(updateData).where(eq(categories.id, id));
   return NextResponse.json({ success: true });
 }
 

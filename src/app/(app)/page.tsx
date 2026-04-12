@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { ErrorMessage } from "@/components/ErrorBoundary";
 
 interface Recipe {
   id: string;
@@ -10,6 +11,7 @@ interface Recipe {
   imageUrl?: string;
   totalTime?: number;
   servings?: number;
+  isFavorite?: number;
   categories: { id: string; name: string; color: string }[];
   createdAt: string;
 }
@@ -17,17 +19,43 @@ interface Recipe {
 export default function HomePage() {
   const [recipes, setRecipes] = useState<Recipe[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    fetch("/api/recipes")
-      .then((res) => res.json())
-      .then((data) => {
-        setRecipes(data);
+  const fetchRecipes = () => {
+    setLoading(true);
+    setError(null);
+    fetch("/api/recipes?limit=100")
+      .then((res) => {
+        if (!res.ok) throw new Error("Failed to load recipes");
+        return res.json();
+      })
+      .then((json) => {
+        setRecipes(json.data || []);
+        setLoading(false);
+      })
+      .catch((err) => {
+        setError(err.message);
         setLoading(false);
       });
-  }, []);
+  };
+
+  useEffect(() => { fetchRecipes(); }, []);
+
+  const toggleFavorite = async (e: React.MouseEvent, id: string, current: number) => {
+    e.preventDefault();
+    e.stopPropagation();
+    await fetch(`/api/recipes/${id}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ isFavorite: current ? 0 : 1 }),
+    });
+    setRecipes((prev) => prev.map((r) => r.id === id ? { ...r, isFavorite: current ? 0 : 1 } : r));
+  };
 
   const recentRecipes = recipes.slice(0, 6);
+  const favoriteRecipes = recipes.filter((r) => r.isFavorite);
+
+  if (error) return <ErrorMessage message={error} retry={fetchRecipes} />;
 
   return (
     <div>
@@ -66,49 +94,22 @@ export default function HomePage() {
         </div>
       ) : (
         <>
+          {/* Favorites section */}
+          {favoriteRecipes.length > 0 && (
+            <div className="mb-8">
+              <h2 className="text-lg font-semibold text-gray-900 mb-3">Favorites</h2>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                {favoriteRecipes.slice(0, 3).map((recipe) => (
+                  <RecipeCard key={recipe.id} recipe={recipe} onToggleFavorite={toggleFavorite} />
+                ))}
+              </div>
+            </div>
+          )}
+
           <h2 className="text-lg font-semibold text-gray-900 mb-3">Recent Recipes</h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             {recentRecipes.map((recipe) => (
-              <Link
-                key={recipe.id}
-                href={`/recipes/${recipe.id}`}
-                className="bg-white rounded-xl border border-gray-200 overflow-hidden hover:shadow-md transition-shadow"
-              >
-                {recipe.imageUrl ? (
-                  <img
-                    src={recipe.imageUrl}
-                    alt={recipe.title}
-                    className="w-full h-40 object-cover"
-                  />
-                ) : (
-                  <div className="w-full h-40 bg-emerald-50 flex items-center justify-center text-4xl">
-                    &#127869;
-                  </div>
-                )}
-                <div className="p-4">
-                  <h3 className="font-semibold text-gray-900 line-clamp-1">{recipe.title}</h3>
-                  {recipe.description && (
-                    <p className="text-sm text-gray-500 mt-1 line-clamp-2">{recipe.description}</p>
-                  )}
-                  <div className="flex items-center gap-3 mt-3 text-xs text-gray-400">
-                    {recipe.totalTime && <span>{recipe.totalTime} min</span>}
-                    {recipe.servings && <span>{recipe.servings} servings</span>}
-                  </div>
-                  {recipe.categories.length > 0 && (
-                    <div className="flex flex-wrap gap-1 mt-2">
-                      {recipe.categories.map((cat) => (
-                        <span
-                          key={cat.id}
-                          className="text-xs px-2 py-0.5 rounded-full"
-                          style={{ backgroundColor: cat.color + "20", color: cat.color }}
-                        >
-                          {cat.name}
-                        </span>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              </Link>
+              <RecipeCard key={recipe.id} recipe={recipe} onToggleFavorite={toggleFavorite} />
             ))}
           </div>
           {recipes.length > 6 && (
@@ -121,5 +122,55 @@ export default function HomePage() {
         </>
       )}
     </div>
+  );
+}
+
+function RecipeCard({
+  recipe,
+  onToggleFavorite,
+}: {
+  recipe: Recipe;
+  onToggleFavorite: (e: React.MouseEvent, id: string, current: number) => void;
+}) {
+  return (
+    <Link
+      href={`/recipes/${recipe.id}`}
+      className="bg-white rounded-xl border border-gray-200 overflow-hidden hover:shadow-md transition-shadow relative"
+    >
+      {recipe.imageUrl ? (
+        <img src={recipe.imageUrl} alt={recipe.title} className="w-full h-40 object-cover" />
+      ) : (
+        <div className="w-full h-40 bg-emerald-50 flex items-center justify-center text-4xl">&#127869;</div>
+      )}
+      <button
+        onClick={(e) => onToggleFavorite(e, recipe.id, recipe.isFavorite || 0)}
+        className="absolute top-2 right-2 w-8 h-8 bg-white/80 backdrop-blur-sm rounded-full flex items-center justify-center hover:bg-white transition-colors"
+      >
+        {recipe.isFavorite ? <span className="text-red-500">&#9829;</span> : <span className="text-gray-400">&#9825;</span>}
+      </button>
+      <div className="p-4">
+        <h3 className="font-semibold text-gray-900 line-clamp-2">{recipe.title}</h3>
+        {recipe.description && (
+          <p className="text-sm text-gray-500 mt-1 line-clamp-2">{recipe.description}</p>
+        )}
+        <div className="flex items-center gap-3 mt-3 text-xs text-gray-400">
+          {recipe.totalTime && <span>{recipe.totalTime} min</span>}
+          {recipe.servings && <span>{recipe.servings} servings</span>}
+        </div>
+        {recipe.categories.length > 0 && (
+          <div className="flex flex-wrap gap-1 mt-2">
+            {recipe.categories.map((cat) => (
+              <span
+                key={cat.id}
+                className="text-xs px-2 py-0.5 rounded-full"
+                style={{ backgroundColor: cat.color + "20", color: cat.color }}
+              >
+                {cat.name}
+              </span>
+            ))}
+          </div>
+        )}
+      </div>
+    </Link>
   );
 }

@@ -1,21 +1,45 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { recipes, recipeCategories, categories } from "@/lib/db/schema";
-import { eq, like, desc, sql } from "drizzle-orm";
+import { eq, like, desc, sql, and } from "drizzle-orm";
 import { v4 as uuid } from "uuid";
+import { createRecipeSchema } from "@/lib/validation";
 
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
   const search = searchParams.get("search");
   const categorySlug = searchParams.get("category");
+  const favoritesOnly = searchParams.get("favorites") === "1";
+  const page = Math.max(1, parseInt(searchParams.get("page") || "1"));
+  const limit = Math.min(100, Math.max(1, parseInt(searchParams.get("limit") || "50")));
+  const offset = (page - 1) * limit;
 
-  let query = db.select().from(recipes);
-
+  // Build conditions
+  const conditions = [];
   if (search) {
-    query = query.where(like(recipes.title, `%${search}%`)) as typeof query;
+    conditions.push(like(recipes.title, `%${search}%`));
+  }
+  if (favoritesOnly) {
+    conditions.push(eq(recipes.isFavorite, 1));
   }
 
-  let results = await query.orderBy(desc(recipes.createdAt));
+  const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
+
+  // Get total count
+  const countResult = await db
+    .select({ count: sql<number>`count(*)` })
+    .from(recipes)
+    .where(whereClause);
+  const total = countResult[0].count;
+
+  // Get paginated results
+  let results = await db
+    .select()
+    .from(recipes)
+    .where(whereClause)
+    .orderBy(desc(recipes.createdAt))
+    .limit(limit)
+    .offset(offset);
 
   // Filter by category if specified
   if (categorySlug) {
@@ -33,16 +57,19 @@ export async function GET(request: NextRequest) {
   }
 
   // Attach categories to each recipe
-  const allRecipeCats = await db
-    .select({
-      recipeId: recipeCategories.recipeId,
-      categoryId: recipeCategories.categoryId,
-      categoryName: categories.name,
-      categorySlug: categories.slug,
-      categoryColor: categories.color,
-    })
-    .from(recipeCategories)
-    .innerJoin(categories, eq(recipeCategories.categoryId, categories.id));
+  const resultIds = results.map((r) => r.id);
+  const allRecipeCats = resultIds.length > 0
+    ? await db
+        .select({
+          recipeId: recipeCategories.recipeId,
+          categoryId: recipeCategories.categoryId,
+          categoryName: categories.name,
+          categorySlug: categories.slug,
+          categoryColor: categories.color,
+        })
+        .from(recipeCategories)
+        .innerJoin(categories, eq(recipeCategories.categoryId, categories.id))
+    : [];
 
   const catMap = new Map<string, { id: string; name: string; slug: string; color: string }[]>();
   for (const rc of allRecipeCats) {
@@ -62,39 +89,51 @@ export async function GET(request: NextRequest) {
     categories: catMap.get(r.id) || [],
   }));
 
-  return NextResponse.json(enriched);
+  return NextResponse.json({
+    data: enriched,
+    total,
+    page,
+    limit,
+    totalPages: Math.ceil(total / limit),
+  });
 }
 
 export async function POST(request: NextRequest) {
-  const body = await request.json();
+  let body;
+  try {
+    body = createRecipeSchema.parse(await request.json());
+  } catch {
+    return NextResponse.json({ error: "Invalid recipe data" }, { status: 400 });
+  }
+
   const id = uuid();
 
   const newRecipe = {
     id,
     title: body.title,
     description: body.description || null,
-    ingredients: JSON.stringify(body.ingredients || []),
-    instructions: JSON.stringify(body.instructions || []),
+    notes: body.notes || null,
+    ingredients: JSON.stringify(body.ingredients),
+    instructions: JSON.stringify(body.instructions),
     imageUrl: body.imageUrl || null,
     sourceUrl: body.sourceUrl || null,
-    sourceType: body.sourceType || "manual",
-    prepTime: body.prepTime || null,
-    cookTime: body.cookTime || null,
-    totalTime: body.totalTime || null,
-    servings: body.servings || 4,
+    sourceType: body.sourceType,
+    prepTime: body.prepTime ?? null,
+    cookTime: body.cookTime ?? null,
+    totalTime: body.totalTime ?? null,
+    servings: body.servings,
+    isFavorite: body.isFavorite,
     shareId: null,
   };
 
   await db.insert(recipes).values(newRecipe);
 
   // Handle categories
-  if (body.categoryIds && Array.isArray(body.categoryIds)) {
-    for (const catId of body.categoryIds) {
-      await db.insert(recipeCategories).values({
-        recipeId: id,
-        categoryId: catId,
-      });
-    }
+  for (const catId of body.categoryIds) {
+    await db.insert(recipeCategories).values({
+      recipeId: id,
+      categoryId: catId,
+    });
   }
 
   return NextResponse.json({ ...newRecipe }, { status: 201 });
