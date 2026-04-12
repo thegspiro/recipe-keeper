@@ -1,0 +1,17 @@
+services:
+  recipe-keeper:
+    build: .
+    container_name: recipe-keeper
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    volumes:
+      - recipe-data:/app/data
+    environment:
+      - APP_PASSWORD=changeme    # Change this to your desired password
+      - DATA_DIR=/app/data
+      - NODE_ENV=production
+
+volumes:
+  recipe-data:
+    driver: local

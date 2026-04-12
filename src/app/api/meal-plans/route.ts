@@ -1,0 +1,49 @@
+import { NextRequest, NextResponse } from "next/server";
+import { db } from "@/lib/db";
+import { mealPlans, mealPlanRecipes, recipes } from "@/lib/db/schema";
+import { eq, desc } from "drizzle-orm";
+import { v4 as uuid } from "uuid";
+
+export async function GET() {
+  const plans = await db.select().from(mealPlans).orderBy(desc(mealPlans.createdAt));
+
+  const enriched = await Promise.all(
+    plans.map(async (plan) => {
+      const planRecipes = await db
+        .select({
+          id: mealPlanRecipes.id,
+          recipeId: mealPlanRecipes.recipeId,
+          servingsOverride: mealPlanRecipes.servingsOverride,
+          recipeTitle: recipes.title,
+          recipeServings: recipes.servings,
+          recipeIngredients: recipes.ingredients,
+          recipeImageUrl: recipes.imageUrl,
+        })
+        .from(mealPlanRecipes)
+        .innerJoin(recipes, eq(mealPlanRecipes.recipeId, recipes.id))
+        .where(eq(mealPlanRecipes.mealPlanId, plan.id));
+
+      return {
+        ...plan,
+        recipes: planRecipes.map((r) => ({
+          ...r,
+          recipeIngredients: JSON.parse(r.recipeIngredients),
+        })),
+      };
+    })
+  );
+
+  return NextResponse.json(enriched);
+}
+
+export async function POST(request: NextRequest) {
+  const body = await request.json();
+  const id = uuid();
+
+  await db.insert(mealPlans).values({
+    id,
+    name: body.name,
+  });
+
+  return NextResponse.json({ id, name: body.name }, { status: 201 });
+}
