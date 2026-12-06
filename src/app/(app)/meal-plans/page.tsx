@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { ErrorMessage } from "@/components/ErrorBoundary";
 
@@ -75,7 +76,6 @@ export default function MealPlansPage() {
   };
 
   const addRecipeToPlan = async (planId: string, recipeId: string) => {
-    const recipe = allRecipes.find((r) => r.id === recipeId);
     const overrideStr = servingsInput[planId];
     const servingsOverride = overrideStr ? parseInt(overrideStr) : null;
 
@@ -155,7 +155,7 @@ export default function MealPlansPage() {
                   {plan.recipes.map((pr) => (
                     <div key={pr.id} className="flex items-center gap-3 p-2 bg-gray-50 rounded-lg">
                       {pr.recipeImageUrl ? (
-                        <img src={pr.recipeImageUrl} alt="" className="w-10 h-10 rounded object-cover" />
+                        <Image src={pr.recipeImageUrl} alt="" width={40} height={40} unoptimized className="w-10 h-10 rounded object-cover" />
                       ) : (
                         <div className="w-10 h-10 rounded bg-emerald-100 flex items-center justify-center text-sm">&#127869;</div>
                       )}

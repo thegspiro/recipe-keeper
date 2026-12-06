@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { ErrorMessage } from "@/components/ErrorBoundary";
 
@@ -21,9 +22,7 @@ export default function HomePage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const fetchRecipes = () => {
-    setLoading(true);
-    setError(null);
+  const fetchRecipes = useCallback(() => {
     fetch("/api/recipes?limit=100")
       .then((res) => {
         if (!res.ok) throw new Error("Failed to load recipes");
@@ -37,9 +36,15 @@ export default function HomePage() {
         setError(err.message);
         setLoading(false);
       });
-  };
+  }, []);
 
-  useEffect(() => { fetchRecipes(); }, []);
+  useEffect(() => { fetchRecipes(); }, [fetchRecipes]);
+
+  const retry = () => {
+    setLoading(true);
+    setError(null);
+    fetchRecipes();
+  };
 
   const toggleFavorite = async (e: React.MouseEvent, id: string, current: number) => {
     e.preventDefault();
@@ -55,7 +60,7 @@ export default function HomePage() {
   const recentRecipes = recipes.slice(0, 6);
   const favoriteRecipes = recipes.filter((r) => r.isFavorite);
 
-  if (error) return <ErrorMessage message={error} retry={fetchRecipes} />;
+  if (error) return <ErrorMessage message={error} retry={retry} />;
 
   return (
     <div>
@@ -138,7 +143,7 @@ function RecipeCard({
       className="bg-white rounded-xl border border-gray-200 overflow-hidden hover:shadow-md transition-shadow relative"
     >
       {recipe.imageUrl ? (
-        <img src={recipe.imageUrl} alt={recipe.title} className="w-full h-40 object-cover" />
+        <Image src={recipe.imageUrl} alt={recipe.title} width={640} height={320} unoptimized className="w-full h-40 object-cover" />
       ) : (
         <div className="w-full h-40 bg-emerald-50 flex items-center justify-center text-4xl">&#127869;</div>
       )}

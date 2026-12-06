@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState, use } from "react";
+import { useCallback, useEffect, useState, use } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ErrorMessage } from "@/components/ErrorBoundary";
@@ -146,9 +147,7 @@ export default function RecipeDetailPage({ params }: { params: Promise<{ id: str
   const [deleting, setDeleting] = useState(false);
   const [copied, setCopied] = useState(false);
 
-  const fetchRecipe = () => {
-    setLoading(true);
-    setError(null);
+  const fetchRecipe = useCallback(() => {
     fetch(`/api/recipes/${id}`)
       .then((res) => {
         if (!res.ok) throw new Error("Recipe not found");
@@ -165,9 +164,15 @@ export default function RecipeDetailPage({ params }: { params: Promise<{ id: str
         setLoading(false);
       })
       .catch((err) => { setError(err.message); setLoading(false); });
-  };
+  }, [id]);
 
-  useEffect(() => { fetchRecipe(); }, [id]);
+  useEffect(() => { fetchRecipe(); }, [fetchRecipe]);
+
+  const retry = () => {
+    setLoading(true);
+    setError(null);
+    fetchRecipe();
+  };
 
   const handleDelete = async () => {
     if (!confirm("Are you sure you want to delete this recipe?")) return;
@@ -245,7 +250,7 @@ export default function RecipeDetailPage({ params }: { params: Promise<{ id: str
   };
 
   if (loading) return <div className="animate-pulse bg-white rounded-xl h-96 border border-gray-200" />;
-  if (error) return <ErrorMessage message={error} retry={fetchRecipe} />;
+  if (error) return <ErrorMessage message={error} retry={retry} />;
   if (!recipe) return (
     <div className="text-center py-16">
       <p className="text-gray-500">Recipe not found</p>
@@ -272,7 +277,7 @@ export default function RecipeDetailPage({ params }: { params: Promise<{ id: str
       <div className="print:hidden">
         {/* Header */}
         {recipe.imageUrl && (
-          <img src={recipe.imageUrl} alt={recipe.title} className="w-full h-64 sm:h-80 object-cover rounded-xl mb-6" />
+          <Image src={recipe.imageUrl} alt={recipe.title} width={1200} height={640} unoptimized loading="eager" className="w-full h-64 sm:h-80 object-cover rounded-xl mb-6" />
         )}
 
         <div className="flex items-start justify-between gap-4 mb-4">

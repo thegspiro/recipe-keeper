@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, use } from "react";
+import { useCallback, useEffect, useState, use } from "react";
 import { useRouter } from "next/navigation";
 import { ErrorMessage } from "@/components/ErrorBoundary";
 
@@ -43,9 +43,7 @@ export default function EditRecipePage({ params }: { params: Promise<{ id: strin
   const [ingredients, setIngredients] = useState<Ingredient[]>([]);
   const [instructions, setInstructions] = useState<InstructionStep[]>([]);
 
-  const fetchData = () => {
-    setLoading(true);
-    setError(null);
+  const fetchData = useCallback(() => {
     Promise.all([
       fetch(`/api/recipes/${id}`).then((r) => { if (!r.ok) throw new Error("Recipe not found"); return r.json(); }),
       fetch("/api/categories").then((r) => r.json()),
@@ -65,9 +63,15 @@ export default function EditRecipePage({ params }: { params: Promise<{ id: strin
       setSelectedCategoryIds(recipe.categories?.map((c: Category) => c.id) || []);
       setLoading(false);
     }).catch((err) => { setError(err.message); setLoading(false); });
-  };
+  }, [id]);
 
-  useEffect(() => { fetchData(); }, [id]);
+  useEffect(() => { fetchData(); }, [fetchData]);
+
+  const retry = () => {
+    setLoading(true);
+    setError(null);
+    fetchData();
+  };
 
   const handleSave = async () => {
     if (!title.trim()) return;
@@ -116,7 +120,7 @@ export default function EditRecipePage({ params }: { params: Promise<{ id: strin
   };
 
   if (loading) return <div className="animate-pulse bg-white rounded-xl h-96 border border-gray-200" />;
-  if (error) return <ErrorMessage message={error} retry={fetchData} />;
+  if (error) return <ErrorMessage message={error} retry={retry} />;
 
   return (
     <div>

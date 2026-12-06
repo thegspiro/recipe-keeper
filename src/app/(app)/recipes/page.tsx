@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useCallback } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense } from "react";
@@ -166,7 +167,7 @@ function RecipesList() {
                 className="bg-white rounded-xl border border-gray-200 overflow-hidden hover:shadow-md transition-shadow relative"
               >
                 {recipe.imageUrl ? (
-                  <img src={recipe.imageUrl} alt={recipe.title} className="w-full h-40 object-cover" />
+                  <Image src={recipe.imageUrl} alt={recipe.title} width={640} height={320} unoptimized className="w-full h-40 object-cover" />
                 ) : (
                   <div className="w-full h-40 bg-emerald-50 flex items-center justify-center text-4xl">&#127869;</div>
                 )}
