@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { db } from "@/lib/db";
+import { getDb } from "@/lib/db";
 import { categories, recipeCategories } from "@/lib/db/schema";
 import { sql } from "drizzle-orm";
 import { v4 as uuid } from "uuid";
@@ -13,9 +13,9 @@ function slugify(text: string): string {
 }
 
 export async function GET() {
-  const result = await db.select().from(categories).orderBy(categories.name);
+  const result = await getDb().select().from(categories).orderBy(categories.name);
 
-  const counts = await db
+  const counts = await getDb()
     .select({
       categoryId: recipeCategories.categoryId,
       count: sql<number>`count(*)`.as("count"),
@@ -45,7 +45,7 @@ export async function POST(request: NextRequest) {
   const slug = slugify(body.name);
 
   try {
-    await db.insert(categories).values({
+    await getDb().insert(categories).values({
       id,
       name: body.name,
       slug,

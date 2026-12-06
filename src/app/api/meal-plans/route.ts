@@ -1,16 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
-import { db } from "@/lib/db";
+import { getDb } from "@/lib/db";
 import { mealPlans, mealPlanRecipes, recipes } from "@/lib/db/schema";
 import { eq, desc } from "drizzle-orm";
 import { v4 as uuid } from "uuid";
 import { createMealPlanSchema } from "@/lib/validation";
 
 export async function GET() {
-  const plans = await db.select().from(mealPlans).orderBy(desc(mealPlans.createdAt));
+  const plans = await getDb().select().from(mealPlans).orderBy(desc(mealPlans.createdAt));
 
   const enriched = await Promise.all(
     plans.map(async (plan) => {
-      const planRecipes = await db
+      const planRecipes = await getDb()
         .select({
           id: mealPlanRecipes.id,
           recipeId: mealPlanRecipes.recipeId,
@@ -46,6 +46,6 @@ export async function POST(request: NextRequest) {
   }
 
   const id = uuid();
-  await db.insert(mealPlans).values({ id, name: body.name });
+  await getDb().insert(mealPlans).values({ id, name: body.name });
   return NextResponse.json({ id, name: body.name }, { status: 201 });
 }

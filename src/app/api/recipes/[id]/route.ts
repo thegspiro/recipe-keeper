@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { db } from "@/lib/db";
+import { getDb } from "@/lib/db";
 import { recipes, recipeCategories, categories } from "@/lib/db/schema";
 import { eq } from "drizzle-orm";
 
@@ -8,13 +8,13 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id } = await params;
-  const result = await db.select().from(recipes).where(eq(recipes.id, id)).limit(1);
+  const result = await getDb().select().from(recipes).where(eq(recipes.id, id)).limit(1);
 
   if (result.length === 0) {
     return NextResponse.json({ error: "Recipe not found" }, { status: 404 });
   }
 
-  const recipeCats = await db
+  const recipeCats = await getDb()
     .select({
       id: categories.id,
       name: categories.name,
@@ -57,13 +57,13 @@ export async function PUT(
   if (body.servings !== undefined) updateData.servings = body.servings || 4;
   if (body.isFavorite !== undefined) updateData.isFavorite = body.isFavorite;
 
-  await db.update(recipes).set(updateData).where(eq(recipes.id, id));
+  await getDb().update(recipes).set(updateData).where(eq(recipes.id, id));
 
   // Update categories if provided
   if (body.categoryIds && Array.isArray(body.categoryIds)) {
-    await db.delete(recipeCategories).where(eq(recipeCategories.recipeId, id));
+    await getDb().delete(recipeCategories).where(eq(recipeCategories.recipeId, id));
     for (const catId of body.categoryIds) {
-      await db.insert(recipeCategories).values({
+      await getDb().insert(recipeCategories).values({
         recipeId: id,
         categoryId: catId,
       });
@@ -78,6 +78,6 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id } = await params;
-  await db.delete(recipes).where(eq(recipes.id, id));
+  await getDb().delete(recipes).where(eq(recipes.id, id));
   return NextResponse.json({ success: true });
 }

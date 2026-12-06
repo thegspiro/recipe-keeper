@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { db } from "@/lib/db";
+import { getDb } from "@/lib/db";
 import { recipes } from "@/lib/db/schema";
 import { eq } from "drizzle-orm";
 
@@ -8,7 +8,7 @@ export async function GET(
   { params }: { params: Promise<{ shareId: string }> }
 ) {
   const { shareId } = await params;
-  const result = await db
+  const result = await getDb()
     .select()
     .from(recipes)
     .where(eq(recipes.shareId, shareId))

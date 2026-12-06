@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { db } from "@/lib/db";
+import { getDb } from "@/lib/db";
 import { recipes, recipeCategories, categories } from "@/lib/db/schema";
 import { eq, like, desc, sql, and } from "drizzle-orm";
 import { v4 as uuid } from "uuid";
@@ -26,14 +26,14 @@ export async function GET(request: NextRequest) {
   const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
 
   // Get total count
-  const countResult = await db
+  const countResult = await getDb()
     .select({ count: sql<number>`count(*)` })
     .from(recipes)
     .where(whereClause);
   const total = countResult[0].count;
 
   // Get paginated results
-  let results = await db
+  let results = await getDb()
     .select()
     .from(recipes)
     .where(whereClause)
@@ -43,9 +43,9 @@ export async function GET(request: NextRequest) {
 
   // Filter by category if specified
   if (categorySlug) {
-    const cat = await db.select().from(categories).where(eq(categories.slug, categorySlug)).limit(1);
+    const cat = await getDb().select().from(categories).where(eq(categories.slug, categorySlug)).limit(1);
     if (cat.length > 0) {
-      const recipeCatLinks = await db
+      const recipeCatLinks = await getDb()
         .select({ recipeId: recipeCategories.recipeId })
         .from(recipeCategories)
         .where(eq(recipeCategories.categoryId, cat[0].id));
@@ -59,7 +59,7 @@ export async function GET(request: NextRequest) {
   // Attach categories to each recipe
   const resultIds = results.map((r) => r.id);
   const allRecipeCats = resultIds.length > 0
-    ? await db
+    ? await getDb()
         .select({
           recipeId: recipeCategories.recipeId,
           categoryId: recipeCategories.categoryId,
@@ -126,11 +126,11 @@ export async function POST(request: NextRequest) {
     shareId: null,
   };
 
-  await db.insert(recipes).values(newRecipe);
+  await getDb().insert(recipes).values(newRecipe);
 
   // Handle categories
   for (const catId of body.categoryIds) {
-    await db.insert(recipeCategories).values({
+    await getDb().insert(recipeCategories).values({
       recipeId: id,
       categoryId: catId,
     });

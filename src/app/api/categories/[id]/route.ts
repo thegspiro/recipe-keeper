@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { db } from "@/lib/db";
+import { getDb } from "@/lib/db";
 import { categories } from "@/lib/db/schema";
 import { eq } from "drizzle-orm";
 import { updateCategorySchema } from "@/lib/validation";
@@ -20,7 +20,7 @@ export async function PUT(
   if (body.name) updateData.name = body.name;
   if (body.color) updateData.color = body.color;
 
-  await db.update(categories).set(updateData).where(eq(categories.id, id));
+  await getDb().update(categories).set(updateData).where(eq(categories.id, id));
   return NextResponse.json({ success: true });
 }
 
@@ -29,6 +29,6 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id } = await params;
-  await db.delete(categories).where(eq(categories.id, id));
+  await getDb().delete(categories).where(eq(categories.id, id));
   return NextResponse.json({ success: true });
 }
