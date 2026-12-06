@@ -31,13 +31,6 @@ const UNIT_ALIASES: Record<string, string> = {
   whole: "whole",
 };
 
-// Units that can be numerically summed
-const SUMMABLE_UNITS = new Set([
-  "cup", "tbsp", "tsp", "oz", "lb", "g", "kg", "ml", "l", "qt", "pt", "gal",
-  "can", "pkg", "bunch", "clove", "slice", "piece", "stalk", "head",
-  "stick", "sprig", "pinch", "dash", "handful", "drop",
-]);
-
 // Plural display form
 const UNIT_PLURALS: Record<string, string> = {
   cup: "cups", tbsp: "tbsp", tsp: "tsp", oz: "oz", lb: "lbs",

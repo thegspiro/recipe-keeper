@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, use } from "react";
+import Image from "next/image";
 
 interface Ingredient {
   amount: string;
@@ -72,9 +73,13 @@ export default function SharePage({ params }: { params: Promise<{ shareId: strin
         </div>
 
         {recipe.imageUrl && (
-          <img
+          <Image
             src={recipe.imageUrl}
             alt={recipe.title}
+            width={1200}
+            height={640}
+            unoptimized
+            loading="eager"
             className="w-full h-64 object-cover rounded-xl mb-6"
           />
         )}

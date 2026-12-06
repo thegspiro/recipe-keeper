@@ -2,7 +2,6 @@
 
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { ErrorMessage } from "@/components/ErrorBoundary";
 
 interface Ingredient {
   amount: string;
